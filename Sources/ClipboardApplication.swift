@@ -18,7 +18,19 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
         let delegate = ClipboardApplication()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        app.mainMenu = makeMainMenu()
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    static func makeMainMenu() -> NSMenu {
+        let menu = NSMenu()
+        let edit = NSMenu(title: "编辑")
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        return menu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
