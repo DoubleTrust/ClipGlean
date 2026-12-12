@@ -41,7 +41,11 @@ jobs:
             exit 1
           fi
 
-          /usr/bin/lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/ClipGlean"
+          architectures=$(/usr/bin/lipo -archs "$app/Contents/MacOS/ClipGlean")
+          if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+            echo "::error::Expected a universal executable; found $architectures."
+            exit 1
+          fi
           /usr/bin/codesign --verify --strict "$app"
 
           staging="$(mktemp -d "$RUNNER_TEMP/clipglean-dmg.XXXXXX")"
