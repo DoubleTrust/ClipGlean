@@ -23,7 +23,7 @@
 
 ## 从源码构建
 
-需要 Xcode 16.3 或更新版本。首次编译前请打开 Xcode 完成初始设置。
+建议使用 Xcode 26 或更新版本。首次编译前请打开 Xcode 完成初始设置。
 
 ```sh
 git clone https://github.com/DoubleTrust/mac-clipboard-history.git
