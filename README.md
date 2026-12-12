@@ -4,32 +4,39 @@
 
 ## 安装
 
-运行需要 macOS 13 或更新版本。编译需要 Xcode 16.3 或更新版本，首次编译前请打开 Xcode 完成初始设置。
+支持 macOS 13 及更新版本，包括 Apple 芯片和 Intel Mac。
 
-1. 在终端克隆源码并构建应用。
-
-   ```sh
-   git clone https://github.com/DoubleTrust/mac-clipboard-history.git
-   cd mac-clipboard-history
-   xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
-     -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
-   open build/Build/Products/Release
-   ```
-
-2. 退出仍在运行的旧版应用。把 Finder 中的 `ClipGlean.app` 拖到「应用程序」文件夹，出现替换提示时选择替换。
+1. 下载最新的 `ClipGlean.dmg`。[下载 macOS 安装包](https://github.com/DoubleTrust/mac-clipboard-history/releases/latest/download/ClipGlean.dmg)
+2. 打开 DMG，把 `ClipGlean.app` 拖到窗口里的「应用程序」文件夹。升级时请先退出正在运行的旧版。
 3. 从「应用程序」打开「来贴」。
+
+安装包使用临时签名。若 macOS 首次打开时拦截，确认下载来源后，可在「系统设置」的「隐私与安全性」中选择「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
 
 ## 使用
 
 1. 打开应用，在菜单栏找到剪贴板图标。macOS 询问粘贴板访问权限时，选择允许。
 2. 复制内容后，应用会在记录保存成功时播放一声提示音。
-3. 按 `⌘⇧V` 打开屏幕底部的历史面板，面板会铺到当前屏幕两侧。用左右方向键浏览，按回车或点击卡片取回内容，再按 `⌘V` 粘贴。
+3. 按 `⌘⇧V` 打开屏幕底部的历史面板。用左右方向键浏览，按回车或点击卡片取回内容，再按 `⌘V` 粘贴。
 4. 在菜单栏点击剪贴板图标，选「设置…」，可修改快捷键、开启登录时启动，以及选择保留 3 天、7 天或 14 天。默认保留 7 天。
 
 文本和图片保存在本机。文件卡片显示原始路径，长路径和多文件列表可在卡片内滚动查看。粘贴时需要原文件仍在该路径。多选文件会作为同一组找回。应用在启动和运行期间按复制时间清理过期记录。缩短保留期限时，会立即清理已超期的记录。
 
-## 编译
+## 从源码构建
 
-在 Xcode 中打开 `ClipboardHistory.xcodeproj`，选择 `ClipboardHistory` scheme 和 `My Mac`，按 `⌘R`。本机编译使用临时签名。
+需要 Xcode 16.3 或更新版本。首次编译前请打开 Xcode 完成初始设置。
+
+```sh
+git clone https://github.com/DoubleTrust/mac-clipboard-history.git
+cd mac-clipboard-history
+xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
+  -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
+open build/Build/Products/Release
+```
+
+也可以在 Xcode 中打开 `ClipboardHistory.xcodeproj`，选择 `ClipboardHistory` scheme 和 `My Mac`，按 `⌘R`。
 
 运行新版前请退出仍在运行的旧版，让新版注册全局快捷键。可以在「活动监视器」中找到旧版进程。
+
+## 发布新版
+
+更新 `Resources/Info.plist` 中的应用版本。版本变更合入 `main` 后，给对应提交推送与版本一致的标签，例如应用版本为 `1.2` 时推送 `v1.2`。GitHub Actions 会构建并把 `ClipGlean.dmg` 发布到 Releases。
