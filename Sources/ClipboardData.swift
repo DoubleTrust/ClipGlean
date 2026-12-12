@@ -111,6 +111,20 @@ struct HistoryEntry: Codable, Identifiable {
     let id: UUID
     let copiedAt: Date
     let content: Content
+
+    func matches(searchTerms: [String]) -> Bool {
+        switch content {
+        case .text(let text):
+            return searchTerms.allSatisfy { text.localizedStandardContains($0) }
+        case .files(let urls):
+            return urls.contains { url in
+                let path = url.path
+                return searchTerms.allSatisfy { path.localizedStandardContains($0) }
+            }
+        case .images:
+            return false
+        }
+    }
 }
 
 struct HistoryStore {

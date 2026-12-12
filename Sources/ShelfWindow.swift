@@ -18,9 +18,25 @@ private struct CardScrollMetrics: Equatable, Sendable {
 }
 
 @MainActor
-final class ShelfSelection: ObservableObject {
+private final class ShelfSelection: ObservableObject {
+    @Published private(set) var query = ""
+    @Published private(set) var visibleEntries: [HistoryEntry] = []
     @Published var id: UUID?
     @Published var message: String?
+
+    func search(_ query: String, in entries: [HistoryEntry]) {
+        self.query = query
+        message = nil
+        updateEntries(entries, selectFirst: true)
+    }
+
+    func updateEntries(_ entries: [HistoryEntry], selectFirst: Bool = false) {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        visibleEntries = terms.isEmpty ? entries : entries.filter { $0.matches(searchTerms: terms) }
+        if selectFirst || !visibleEntries.contains(where: { $0.id == id }) {
+            id = visibleEntries.first?.id
+        }
+    }
 }
 
 private final class ShelfPanel: NSPanel {
@@ -66,8 +82,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 
     func show() {
         history.refresh()
-        selection.id = history.entries.first?.id
-        selection.message = nil
+        selection.search("", in: history.entries)
         let location = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(location) }) ?? NSScreen.main else {
             return
@@ -132,15 +147,25 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard panel.isVisible, event.window === panel || panel.isKeyWindow else { return event }
-        switch Int(event.keyCode) {
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+            return event
+        }
+        let editor = panel.firstResponder as? NSTextView
+        guard editor?.hasMarkedText() != true else { return event }
+
+        let key = Int(event.keyCode)
+        switch key {
         case kVK_Escape:
             hide()
-        case kVK_LeftArrow:
+        case kVK_LeftArrow, kVK_RightArrow:
+            if editor?.isFieldEditor == true, !selection.query.isEmpty { return event }
+            move(by: key == kVK_LeftArrow ? -1 : 1)
+        case kVK_UpArrow:
             move(by: -1)
-        case kVK_RightArrow:
+        case kVK_DownArrow:
             move(by: 1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if let id = selection.id ?? history.entries.first?.id, !event.isARepeat { choose(id) }
+            if let id = selection.id, !event.isARepeat { choose(id) }
         default:
             return event
         }
@@ -148,7 +173,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     }
 
     private func move(by step: Int) {
-        let entries = history.entries
+        let entries = selection.visibleEntries
         guard !entries.isEmpty else { return }
         let current = entries.firstIndex { $0.id == selection.id } ?? (step > 0 ? -1 : 0)
         let index = min(max(current + step, 0), entries.count - 1)
@@ -160,6 +185,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 private struct ShelfView: View {
     @ObservedObject var history: HistoryController
     @ObservedObject var selection: ShelfSelection
+    @FocusState private var searchFocused: Bool
     @State private var scrollMetrics = CardScrollMetrics()
     @State private var indicatorVisible = false
     @State private var hideIndicatorTask: Task<Void, Never>?
@@ -176,18 +202,23 @@ private struct ShelfView: View {
                 Text(ClipboardApplication.displayName).font(.system(size: 18, weight: .semibold))
                 Text("最近 \(history.retention.rawValue) 天").font(.callout).foregroundStyle(.secondary)
                 Spacer()
+                searchField
                 toolbarButton("设置", icon: "gearshape", action: settings)
                 toolbarButton("关闭", icon: "xmark", action: close)
             }
             .padding(.horizontal, ShelfLayout.edgeInset)
             .frame(height: 32)
 
-            if history.entries.isEmpty {
+            if selection.visibleEntries.isEmpty {
                 VStack(spacing: 8) {
-                    Text("暂无复制记录").font(.headline)
-                    Text(history.message ?? "复制文字、图片或文件后，会在这里看到记录。")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    if history.entries.isEmpty {
+                        Text("暂无复制记录").font(.headline)
+                        Text(history.message ?? "复制文字、图片或文件后，会在这里看到记录。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("没有匹配的记录").font(.headline)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -200,8 +231,8 @@ private struct ShelfView: View {
                     Label(message, systemImage: "exclamationmark.circle")
                         .foregroundStyle(.orange)
                         .lineLimit(1)
-                } else {
-                    shortcutHint("← →", "浏览")
+                } else if !selection.visibleEntries.isEmpty {
+                    shortcutHint(searchFocused && !selection.query.isEmpty ? "↑ ↓" : "← →", "浏览")
                     shortcutHint("↩", "选用")
                     shortcutHint("⌘V", "在原应用粘贴")
                 }
@@ -221,6 +252,50 @@ private struct ShelfView: View {
                 .allowsHitTesting(false)
         }
         .clipShape(RoundedRectangle(cornerRadius: 21))
+        .task { searchFocused = true }
+        .onReceive(history.$entries.dropFirst()) { entries in
+            selection.updateEntries(entries)
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("搜索复制历史", text: Binding(
+                get: { selection.query },
+                set: { selection.search($0, in: history.entries) }
+            ))
+            .textFieldStyle(.plain)
+            .focused($searchFocused)
+            .accessibilityLabel("搜索复制历史")
+
+            if !selection.query.isEmpty {
+                Button {
+                    selection.search("", in: history.entries)
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+                .help("清除搜索")
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(minWidth: 114, maxWidth: 330)
+        .frame(height: 28)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(
+                    searchFocused ? Color("IconBlue") : Color.primary.opacity(0.12),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+        }
     }
 
     private var cardList: some View {
@@ -229,7 +304,7 @@ private struct ShelfView: View {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: 8) {
-                            ForEach(history.entries) { entry in
+                            ForEach(selection.visibleEntries) { entry in
                                 HistoryCard(
                                     entry: entry,
                                     imageURL: history.store.previewURL(for: entry),
@@ -256,11 +331,7 @@ private struct ShelfView: View {
                         guard let id else { return }
                         withAnimation(.easeOut(duration: 0.17)) { proxy.scrollTo(id) }
                     }
-                    .onReceive(history.$entries) { entries in
-                        if !entries.contains(where: { $0.id == selection.id }) {
-                            selection.id = entries.first?.id
-                        }
-                    }
+                    .id(selection.query)
                 }
                 .frame(height: ShelfLayout.cardHeight + 2 * ShelfLayout.cardVerticalInset)
 
