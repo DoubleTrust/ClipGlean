@@ -10,6 +10,7 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
     private var shelf: ShelfWindow?
     private var settings: SettingsWindow?
     private var shortcut: GlobalShortcut?
+    private var updates: AppUpdates?
     private var sound: NSSound?
 
     static func main() {
@@ -30,8 +31,14 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
             shelf = ShelfWindow(history: history) { [weak self] in self?.showSettings() }
             let shortcut = GlobalShortcut { [weak self] in self?.shelf?.toggle() }
             self.shortcut = shortcut
+            let updates = AppUpdates { [weak self] app in
+                guard let self else { throw AppUpdateError.launchFailed }
+                try await self.openUpdatedApp(at: app)
+            }
+            self.updates = updates
             settings = SettingsWindow(
-                shortcuts: ShortcutPreferences(defaults: .standard, registration: shortcut), history: history
+                shortcuts: ShortcutPreferences(defaults: .standard, registration: shortcut),
+                history: history, updates: updates
             )
 
             if let url = Bundle.main.url(forResource: "Recorded", withExtension: "wav") {
@@ -51,6 +58,10 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
         shelf?.hide()
         history?.stop()
         shortcut?.stop()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        updates?.isInstalling == true ? .terminateCancel : .terminateNow
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -88,6 +99,23 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
         settings?.show()
     }
     @objc private func quit() { NSApp.terminate(nil) }
+
+    private func openUpdatedApp(at app: URL) async throws {
+        let previousShortcut = shortcut?.activeShortcut
+        shelf?.hide()
+        history?.stop()
+        shortcut?.stop()
+
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+        } catch {
+            if let previousShortcut { try? shortcut?.register(previousShortcut) }
+            history?.start()
+            throw error
+        }
+    }
 
     private func playConfirmation() {
         if sound?.isPlaying == true { sound?.stop() }

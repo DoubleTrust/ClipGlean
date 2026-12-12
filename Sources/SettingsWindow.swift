@@ -36,17 +36,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private var keyMonitor: Any?
 
-    init(shortcuts: ShortcutPreferences, history: HistoryController) {
+    init(shortcuts: ShortcutPreferences, history: HistoryController, updates: AppUpdates) {
         self.shortcuts = shortcuts
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 390),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 480),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
         super.init()
         window.title = "\(ClipboardApplication.displayName) 设置"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        let view = SettingsView(shortcuts: shortcuts, login: login, history: history)
+        let view = SettingsView(shortcuts: shortcuts, login: login, history: history, updates: updates)
         window.contentView = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "zh-Hans")))
         window.center()
     }
@@ -87,8 +87,18 @@ private struct SettingsView: View {
     @ObservedObject var shortcuts: ShortcutPreferences
     @ObservedObject var login: LoginPreference
     @ObservedObject var history: HistoryController
+    @ObservedObject var updates: AppUpdates
 
     var body: some View {
+        ScrollView {
+            settings
+                .padding(23)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .frame(minWidth: 470, minHeight: 440)
+    }
+
+    private var settings: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
                 Label("浏览历史", systemImage: "keyboard").font(.headline)
@@ -151,9 +161,36 @@ private struct SettingsView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+
+            Divider()
+            updateControls
         }
-        .padding(23)
-        .frame(minWidth: 470, minHeight: 366, alignment: .topLeading)
+    }
+
+    private var updateControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("软件更新", systemImage: "arrow.clockwise").font(.headline)
+                    Text("当前版本 \(updates.currentVersion)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if updates.isBusy {
+                    ProgressView().controlSize(.small)
+                }
+                Button(updates.actionTitle) {
+                    Task { await updates.performAction() }
+                }
+                .disabled(updates.isBusy)
+            }
+            if let status = updates.statusText {
+                Text(status)
+                    .font(.callout)
+                    .foregroundStyle(updates.errorMessage == nil ? Color.secondary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

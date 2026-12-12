@@ -83,7 +83,7 @@ final class GlobalShortcut {
     private var registration: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
     private var identifier: UInt32 = 0
-    private var activeShortcut: Shortcut?
+    private(set) var activeShortcut: Shortcut?
 
     init(action: @escaping () -> Void) {
         self.action = action
