@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 import ImageIO
 import SwiftUI
 
@@ -53,6 +54,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     private let selection = ShelfSelection()
     private let panel: NSPanel
     private var keyMonitor: Any?
+    private var historyChanges: AnyCancellable?
     private let showSettings: () -> Void
 
     init(history: HistoryController, showSettings: @escaping () -> Void) {
@@ -105,6 +107,9 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         )
         panel.contentView = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "zh-Hans")))
         panel.setFrame(destination.offsetBy(dx: 0, dy: -44), display: false)
+        historyChanges = history.$entries.dropFirst().sink { [weak self] entries in
+            self?.selection.updateEntries(entries)
+        }
 
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -127,9 +132,12 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        historyChanges = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         panel.orderOut(nil)
+        panel.contentView = nil
+        selection.search("", in: [])
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -253,9 +261,6 @@ private struct ShelfView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 21))
         .task { searchFocused = true }
-        .onReceive(history.$entries.dropFirst()) { entries in
-            selection.updateEntries(entries)
-        }
     }
 
     private var searchField: some View {
