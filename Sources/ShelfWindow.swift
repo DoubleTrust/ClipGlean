@@ -34,7 +34,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         )
         super.init()
         panel.delegate = self
-        panel.title = "剪贴板历史"
+        panel.title = ClipboardApplication.displayName
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.backgroundColor = .clear
@@ -157,7 +157,7 @@ private struct ShelfView: View {
                     .foregroundStyle(.teal)
                     .font(.system(size: 19, weight: .medium))
                     .accessibilityHidden(true)
-                Text("剪贴板历史").font(.system(size: 18, weight: .semibold))
+                Text(ClipboardApplication.displayName).font(.system(size: 18, weight: .semibold))
                 Text("最近 \(history.retention.rawValue) 天").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 toolbarButton("设置", icon: "gearshape", action: settings)

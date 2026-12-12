@@ -1,4 +1,4 @@
-# 剪贴板历史
+# 贴回来 · ClipGlean
 
 常驻菜单栏的 macOS 应用。复制过的纯文本、图片和 Finder 文件可以在底部面板中找回。项目以 macOS 13 为最低部署版本，使用 AppKit、SwiftUI 和 ServiceManagement，无第三方依赖。
 

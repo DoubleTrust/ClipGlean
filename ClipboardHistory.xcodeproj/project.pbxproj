@@ -11,7 +11,7 @@
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
-			knownRegions = ("zh-Hans", Base);
+			knownRegions = ("zh-Hans", en, Base);
 			mainGroup = A00000000000000000000002;
 			productRefGroup = A00000000000000000000005;
 			projectDirPath = "";
@@ -34,7 +34,10 @@
 		};
 		A00000000000000000000004 /* Resources */ = {
 			isa = PBXGroup;
-			children = (A00000000000000000000037, A00000000000000000000038, A00000000000000000000039);
+			children = (
+				A00000000000000000000037, A00000000000000000000038, A00000000000000000000039,
+				A00000000000000000000050,
+			);
 			path = Resources;
 			sourceTree = "<group>";
 		};
@@ -51,15 +54,15 @@
 			buildRules = ();
 			dependencies = ();
 			name = ClipboardHistory;
-			productName = ClipboardHistory;
+			productName = ClipGlean;
 			productReference = A00000000000000000000007;
 			productType = "com.apple.product-type.application";
 		};
-		A00000000000000000000007 /* ClipboardHistory.app */ = {
+		A00000000000000000000007 /* ClipGlean.app */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
-			path = ClipboardHistory.app;
+			path = ClipGlean.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		A00000000000000000000008 /* Sources */ = {
@@ -80,7 +83,7 @@
 		A00000000000000000000010 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A00000000000000000000047, A00000000000000000000048);
+			files = (A00000000000000000000047, A00000000000000000000048, A00000000000000000000053);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A00000000000000000000020 = {
@@ -127,7 +130,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = local.clipboardhistory.app;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ClipGlean;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
@@ -141,7 +144,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = local.clipboardhistory.app;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ClipGlean;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -163,6 +166,15 @@
 		A00000000000000000000046 = {isa = PBXBuildFile; fileRef = A00000000000000000000036; };
 		A00000000000000000000047 = {isa = PBXBuildFile; fileRef = A00000000000000000000037; };
 		A00000000000000000000048 = {isa = PBXBuildFile; fileRef = A00000000000000000000038; };
+		A00000000000000000000050 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (A00000000000000000000051, A00000000000000000000052);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000051 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A00000000000000000000052 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		A00000000000000000000053 = {isa = PBXBuildFile; fileRef = A00000000000000000000050; };
 	};
 	rootObject = A00000000000000000000001;
 }
