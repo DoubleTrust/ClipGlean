@@ -253,7 +253,7 @@ private struct ShelfView: View {
         }
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 21))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 21))
         .overlay {
             RoundedRectangle(cornerRadius: 21)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
@@ -415,6 +415,8 @@ private struct ShelfView: View {
 }
 
 private struct HistoryCard: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     let entry: HistoryEntry
     let imageURL: URL
     let isSelected: Bool
@@ -447,7 +449,10 @@ private struct HistoryCard: View {
             }
             .padding(13)
             .frame(width: 248, height: ShelfLayout.cardHeight)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+            .background(
+                Color(nsColor: .controlBackgroundColor).opacity(reduceTransparency ? 1 : 0.55),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(isSelected ? Color("IconBlue") : Color.primary.opacity(0.11),
