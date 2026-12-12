@@ -1,0 +1,379 @@
+import AppKit
+import Carbon.HIToolbox
+import ImageIO
+import SwiftUI
+
+@MainActor
+final class ShelfSelection: ObservableObject {
+    @Published var id: UUID?
+    @Published var message: String?
+}
+
+private final class ShelfPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
+@MainActor
+final class ShelfWindow: NSObject, NSWindowDelegate {
+    private let history: HistoryController
+    private let selection = ShelfSelection()
+    private let panel: NSPanel
+    private var keyMonitor: Any?
+    private let showSettings: () -> Void
+
+    init(history: HistoryController, showSettings: @escaping () -> Void) {
+        self.history = history
+        self.showSettings = showSettings
+        panel = ShelfPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true
+        )
+        super.init()
+        panel.delegate = self
+        panel.title = "剪贴板历史"
+        panel.level = .floating
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.isReleasedWhenClosed = false
+    }
+
+    func toggle() {
+        if panel.isVisible { hide() } else { show() }
+    }
+
+    func show() {
+        history.refresh()
+        selection.id = history.entries.first?.id
+        selection.message = nil
+        let location = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(location) }) ?? NSScreen.main else {
+            return
+        }
+        let safe = screen.visibleFrame
+        let sideInset: CGFloat = 14
+        let height: CGFloat = 310
+        let destination = NSRect(
+            x: safe.minX + sideInset, y: safe.minY + 14, width: safe.width - 2 * sideInset, height: height
+        )
+
+        let view = ShelfView(
+            history: history, selection: selection,
+            choose: { [weak self] id in self?.choose(id) },
+            close: { [weak self] in self?.hide() },
+            settings: { [weak self] in
+                self?.hide()
+                self?.showSettings()
+            }
+        )
+        panel.contentView = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "zh-Hans")))
+        panel.setFrame(destination.offsetBy(dx: 0, dy: -44), display: false)
+
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = reduceMotion ? 1 : 0
+        panel.makeKeyAndOrderFront(nil)
+        if reduceMotion {
+            panel.setFrame(destination, display: true)
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                panel.animator().setFrame(destination, display: true)
+                panel.animator().alphaValue = 1
+            }
+        }
+    }
+
+    func hide() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        panel.orderOut(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if panel.isVisible { hide() }
+    }
+
+    private func choose(_ id: UUID) {
+        do {
+            try history.restore(id)
+            hide()
+        } catch {
+            selection.message = error.localizedDescription
+        }
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        guard panel.isVisible, event.window === panel || panel.isKeyWindow else { return event }
+        switch Int(event.keyCode) {
+        case kVK_Escape:
+            hide()
+        case kVK_LeftArrow:
+            move(by: -1)
+        case kVK_RightArrow:
+            move(by: 1)
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            if let id = selection.id ?? history.entries.first?.id, !event.isARepeat { choose(id) }
+        default:
+            return event
+        }
+        return nil
+    }
+
+    private func move(by step: Int) {
+        let entries = history.entries
+        guard !entries.isEmpty else { return }
+        let current = entries.firstIndex { $0.id == selection.id } ?? (step > 0 ? -1 : 0)
+        let index = min(max(current + step, 0), entries.count - 1)
+        selection.id = entries[index].id
+        selection.message = nil
+    }
+}
+
+private struct ShelfView: View {
+    @ObservedObject var history: HistoryController
+    @ObservedObject var selection: ShelfSelection
+    let choose: (UUID) -> Void
+    let close: () -> Void
+    let settings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "clipboard")
+                    .foregroundStyle(.teal)
+                    .font(.system(size: 19, weight: .medium))
+                    .accessibilityHidden(true)
+                Text("剪贴板历史").font(.system(size: 18, weight: .semibold))
+                Text("最近 \(history.retention.rawValue) 天").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                toolbarButton("设置", icon: "gearshape", action: settings)
+                toolbarButton("关闭", icon: "xmark", action: close)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 32)
+
+            if history.entries.isEmpty {
+                VStack(spacing: 8) {
+                    Text("暂无复制记录").font(.headline)
+                    Text(history.message ?? "复制文字、图片或文件后，会在这里看到记录。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                cardList
+                    .frame(maxHeight: .infinity)
+            }
+
+            HStack(spacing: 14) {
+                if let message = selection.message ?? (history.entries.isEmpty ? nil : history.message) {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                } else {
+                    shortcutHint("← →", "浏览")
+                    shortcutHint("↩", "选用")
+                    shortcutHint("⌘V", "在原应用粘贴")
+                }
+                Spacer()
+                shortcutHint("Esc", "关闭")
+            }
+            .font(.caption)
+            .padding(.horizontal, 20)
+            .frame(height: 24)
+        }
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 21))
+        .overlay {
+            RoundedRectangle(cornerRadius: 21)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 21))
+    }
+
+    private var cardList: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 12) {
+                    ForEach(history.entries) { entry in
+                        HistoryCard(
+                            entry: entry,
+                            imageURL: history.store.previewURL(for: entry),
+                            isSelected: selection.id == entry.id,
+                            action: { choose(entry.id) }
+                        )
+                        .id(entry.id)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 2)
+            }
+            .onReceive(selection.$id.removeDuplicates()) { id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.17)) { proxy.scrollTo(id) }
+            }
+            .onReceive(history.$entries) { entries in
+                if !entries.contains(where: { $0.id == selection.id }) {
+                    selection.id = entries.first?.id
+                }
+            }
+        }
+    }
+
+    private func toolbarButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13, weight: .medium))
+                .frame(width: 29, height: 28)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+
+    private func shortcutHint(_ key: String, _ label: String) -> some View {
+        HStack(spacing: 5) {
+            Text(key).font(.system(.caption, design: .monospaced).weight(.medium))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 4))
+            Text(label).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct HistoryCard: View {
+    let entry: HistoryEntry
+    let imageURL: URL
+    let isSelected: Bool
+    let action: () -> Void
+
+    private var kind: (name: String, symbol: String) {
+        switch entry.content {
+        case .text: return ("文字", "text.alignleft")
+        case .images(let types): return (types.count == 1 ? "图片" : "\(types.count) 张图片", "photo")
+        case .files(let urls): return (urls.count == 1 ? "文件" : "\(urls.count) 个文件", "doc")
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label(kind.name, systemImage: kind.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.teal : Color.primary)
+                    Spacer(minLength: 5)
+                    Text(entry.copiedAt, style: .relative)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Divider()
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .padding(13)
+            .frame(width: 248, height: 198)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(isSelected ? Color.teal : Color.primary.opacity(0.11),
+                                  lineWidth: isSelected ? 2 : 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch entry.content {
+        case .text(let text):
+            Text(verbatim: String(text.prefix(900)))
+                .font(.system(size: 14))
+                .lineSpacing(2)
+                .lineLimit(7)
+        case .images:
+            ImagePreview(url: imageURL)
+        case .files(let urls):
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    if let only = urls.first, urls.count == 1 {
+                        Text(verbatim: only.lastPathComponent.isEmpty ? only.path : only.lastPathComponent)
+                            .font(.system(size: 13, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(urls.indices, id: \.self) { index in
+                        Text(verbatim: urls[index].path)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(urls[index].path)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+private struct ImagePreview: View {
+    let url: URL
+    @State private var thumbnail: CGImage?
+    @State private var unavailable = false
+
+    var body: some View {
+        Group {
+            if let thumbnail {
+                Image(decorative: thumbnail, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .accessibilityLabel("复制的图片")
+            } else if unavailable {
+                Label("无法生成预览", systemImage: "photo")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel("正在加载图片")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 6))
+        .task(id: url) {
+            let image = await Task.detached(priority: .utility) { Self.readThumbnail(url) }.value
+            if !Task.isCancelled {
+                thumbnail = image
+                unavailable = image == nil
+            }
+        }
+    }
+
+    private nonisolated static func readThumbnail(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 480
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
