@@ -1,6 +1,23 @@
-# 贴回来 · ClipGlean
+# 来贴 · ClipGlean
 
 常驻菜单栏的 macOS 应用。复制过的纯文本、图片和 Finder 文件可以在底部面板中找回。项目以 macOS 13 为最低部署版本，使用 AppKit、SwiftUI 和 ServiceManagement，无第三方依赖。
+
+## 安装
+
+运行需要 macOS 13 或更新版本。编译需要 Xcode 16.3 或更新版本，首次编译前请打开 Xcode 完成初始设置。
+
+1. 在终端克隆源码并构建应用。
+
+   ```sh
+   git clone https://github.com/DoubleTrust/mac-clipboard-history.git
+   cd mac-clipboard-history
+   xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
+     -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
+   open build/Build/Products/Release
+   ```
+
+2. 退出仍在运行的旧版应用。把 Finder 中的 `ClipGlean.app` 拖到「应用程序」文件夹，出现替换提示时选择替换。
+3. 从「应用程序」打开「来贴」。
 
 ## 使用
 
