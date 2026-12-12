@@ -1,0 +1,168 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; };
+			buildConfigurationList = A00000000000000000000020;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base);
+			mainGroup = A00000000000000000000002;
+			productRefGroup = A00000000000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A00000000000000000000006);
+		};
+		A00000000000000000000002 = {
+			isa = PBXGroup;
+			children = (A00000000000000000000003, A00000000000000000000004, A00000000000000000000005);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000003 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000031, A00000000000000000000032, A00000000000000000000033,
+				A00000000000000000000034, A00000000000000000000035, A00000000000000000000036,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Resources */ = {
+			isa = PBXGroup;
+			children = (A00000000000000000000037, A00000000000000000000038, A00000000000000000000039);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (A00000000000000000000007);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000006 /* ClipboardHistory */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000021;
+			buildPhases = (A00000000000000000000008, A00000000000000000000009, A00000000000000000000010);
+			buildRules = ();
+			dependencies = ();
+			name = ClipboardHistory;
+			productName = ClipboardHistory;
+			productReference = A00000000000000000000007;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000007 /* ClipboardHistory.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = ClipboardHistory.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A00000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000041, A00000000000000000000042, A00000000000000000000043,
+				A00000000000000000000044, A00000000000000000000045, A00000000000000000000046,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000010 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A00000000000000000000047, A00000000000000000000048);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000020 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A00000000000000000000022, A00000000000000000000023);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000021 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A00000000000000000000024, A00000000000000000000025);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000022 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A00000000000000000000023 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A00000000000000000000024 /* App Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Resources/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = local.clipboardhistory.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A00000000000000000000025 /* App Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Resources/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = local.clipboardhistory.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A00000000000000000000031 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardApplication.swift; sourceTree = "<group>"; };
+		A00000000000000000000032 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardData.swift; sourceTree = "<group>"; };
+		A00000000000000000000033 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcut.swift; sourceTree = "<group>"; };
+		A00000000000000000000034 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryController.swift; sourceTree = "<group>"; };
+		A00000000000000000000035 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfWindow.swift; sourceTree = "<group>"; };
+		A00000000000000000000036 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
+		A00000000000000000000037 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Recorded.wav; sourceTree = "<group>"; };
+		A00000000000000000000038 = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		A00000000000000000000039 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A00000000000000000000041 = {isa = PBXBuildFile; fileRef = A00000000000000000000031; };
+		A00000000000000000000042 = {isa = PBXBuildFile; fileRef = A00000000000000000000032; };
+		A00000000000000000000043 = {isa = PBXBuildFile; fileRef = A00000000000000000000033; };
+		A00000000000000000000044 = {isa = PBXBuildFile; fileRef = A00000000000000000000034; };
+		A00000000000000000000045 = {isa = PBXBuildFile; fileRef = A00000000000000000000035; };
+		A00000000000000000000046 = {isa = PBXBuildFile; fileRef = A00000000000000000000036; };
+		A00000000000000000000047 = {isa = PBXBuildFile; fileRef = A00000000000000000000037; };
+		A00000000000000000000048 = {isa = PBXBuildFile; fileRef = A00000000000000000000038; };
+	};
+	rootObject = A00000000000000000000001;
+}
