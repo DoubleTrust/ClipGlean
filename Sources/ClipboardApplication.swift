@@ -62,7 +62,7 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.autosaveName = "ClipboardHistory.MenuBar"
         status.isVisible = true
-        status.button?.image = Self.makeMenuBarIcon()
+        status.button?.image = NSImage(named: "MenuBarIcon")
         status.button?.imagePosition = .imageOnly
         status.button?.toolTip = Self.displayName
         status.button?.setAccessibilityLabel(Self.displayName)
@@ -74,31 +74,6 @@ final class ClipboardApplication: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("退出 \(Self.displayName)", action: #selector(quit)))
         status.menu = menu
         statusItem = status
-    }
-
-    private static func makeMenuBarIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            NSColor.black.set()
-            let board = NSBezierPath(roundedRect: NSRect(x: 3.5, y: 2, width: 11, height: 12),
-                                     xRadius: 2, yRadius: 2)
-            board.lineWidth = 1.5
-            board.stroke()
-            let clip = NSBezierPath(roundedRect: NSRect(x: 6, y: 12.5, width: 6, height: 3.5),
-                                    xRadius: 1, yRadius: 1)
-            clip.fill()
-
-            let lines = NSBezierPath()
-            lines.lineWidth = 1.25
-            lines.lineCapStyle = .round
-            lines.move(to: NSPoint(x: 6.5, y: 9))
-            lines.line(to: NSPoint(x: 11.5, y: 9))
-            lines.move(to: NSPoint(x: 6.5, y: 6))
-            lines.line(to: NSPoint(x: 10, y: 6))
-            lines.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 
     private func menuItem(_ title: String, action: Selector) -> NSMenuItem {

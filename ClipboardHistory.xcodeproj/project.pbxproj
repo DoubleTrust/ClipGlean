@@ -36,7 +36,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000037, A00000000000000000000038, A00000000000000000000039,
-				A00000000000000000000050,
+				A00000000000000000000050, A00000000000000000000054,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -83,7 +83,10 @@
 		A00000000000000000000010 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A00000000000000000000047, A00000000000000000000048, A00000000000000000000053);
+			files = (
+				A00000000000000000000047, A00000000000000000000048,
+				A00000000000000000000053, A00000000000000000000055,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A00000000000000000000020 = {
@@ -175,6 +178,8 @@
 		A00000000000000000000051 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A00000000000000000000052 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		A00000000000000000000053 = {isa = PBXBuildFile; fileRef = A00000000000000000000050; };
+		A00000000000000000000054 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A00000000000000000000055 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000054; };
 	};
 	rootObject = A00000000000000000000001;
 }

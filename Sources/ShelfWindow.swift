@@ -3,6 +3,20 @@ import Carbon.HIToolbox
 import ImageIO
 import SwiftUI
 
+private enum ShelfLayout {
+    static let panelHeight: CGFloat = 326
+    static let cardHeight: CGFloat = 198
+    static let cardVerticalInset: CGFloat = 3
+    static let cardHorizontalInset: CGFloat = 2
+    static let edgeInset: CGFloat = 20
+    static let scrollSpace = "shelf-cards"
+}
+
+private struct CardScrollMetrics: Equatable, Sendable {
+    var contentWidth: CGFloat = 0
+    var offset: CGFloat = 0
+}
+
 @MainActor
 final class ShelfSelection: ObservableObject {
     @Published var id: UUID?
@@ -60,9 +74,9 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         }
         let safe = screen.visibleFrame
         let sideInset: CGFloat = 14
-        let height: CGFloat = 310
         let destination = NSRect(
-            x: safe.minX + sideInset, y: safe.minY + 14, width: safe.width - 2 * sideInset, height: height
+            x: safe.minX + sideInset, y: safe.minY + 14,
+            width: safe.width - 2 * sideInset, height: ShelfLayout.panelHeight
         )
 
         let view = ShelfView(
@@ -146,6 +160,9 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 private struct ShelfView: View {
     @ObservedObject var history: HistoryController
     @ObservedObject var selection: ShelfSelection
+    @State private var scrollMetrics = CardScrollMetrics()
+    @State private var indicatorVisible = false
+    @State private var hideIndicatorTask: Task<Void, Never>?
     let choose: (UUID) -> Void
     let close: () -> Void
     let settings: () -> Void
@@ -153,9 +170,8 @@ private struct ShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "clipboard")
-                    .foregroundStyle(.teal)
-                    .font(.system(size: 19, weight: .medium))
+                Image("MenuBarIcon")
+                    .foregroundStyle(Color("IconBlue"))
                     .accessibilityHidden(true)
                 Text(ClipboardApplication.displayName).font(.system(size: 18, weight: .semibold))
                 Text("最近 \(history.retention.rawValue) 天").font(.callout).foregroundStyle(.secondary)
@@ -163,7 +179,7 @@ private struct ShelfView: View {
                 toolbarButton("设置", icon: "gearshape", action: settings)
                 toolbarButton("关闭", icon: "xmark", action: close)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, ShelfLayout.edgeInset)
             .frame(height: 32)
 
             if history.entries.isEmpty {
@@ -193,7 +209,7 @@ private struct ShelfView: View {
                 shortcutHint("Esc", "关闭")
             }
             .font(.caption)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, ShelfLayout.edgeInset)
             .frame(height: 24)
         }
         .padding(.vertical, 13)
@@ -208,31 +224,95 @@ private struct ShelfView: View {
     }
 
     private var cardList: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 12) {
-                    ForEach(history.entries) { entry in
-                        HistoryCard(
-                            entry: entry,
-                            imageURL: history.store.previewURL(for: entry),
-                            isSelected: selection.id == entry.id,
-                            action: { choose(entry.id) }
-                        )
-                        .id(entry.id)
+        GeometryReader { viewport in
+            VStack(spacing: 4) {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(history.entries) { entry in
+                                HistoryCard(
+                                    entry: entry,
+                                    imageURL: history.store.previewURL(for: entry),
+                                    isSelected: selection.id == entry.id,
+                                    action: { choose(entry.id) }
+                                )
+                                .padding(.horizontal, ShelfLayout.cardHorizontalInset)
+                                .id(entry.id)
+                            }
+                        }
+                        .padding(.vertical, ShelfLayout.cardVerticalInset)
+                        .onGeometryChange(for: CardScrollMetrics.self) { geometry in
+                            CardScrollMetrics(
+                                contentWidth: geometry.size.width,
+                                offset: -geometry.frame(in: .named(ShelfLayout.scrollSpace)).minX
+                            )
+                        } action: { metrics in
+                            updateScrollMetrics(metrics, viewportWidth: viewport.size.width)
+                        }
+                    }
+                    .coordinateSpace(name: ShelfLayout.scrollSpace)
+                    .scrollIndicators(.never, axes: .horizontal)
+                    .onReceive(selection.$id.removeDuplicates().dropFirst()) { id in
+                        guard let id else { return }
+                        withAnimation(.easeOut(duration: 0.17)) { proxy.scrollTo(id) }
+                    }
+                    .onReceive(history.$entries) { entries in
+                        if !entries.contains(where: { $0.id == selection.id }) {
+                            selection.id = entries.first?.id
+                        }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 2)
+                .frame(height: ShelfLayout.cardHeight + 2 * ShelfLayout.cardVerticalInset)
+
+                scrollIndicator(viewportWidth: viewport.size.width)
             }
-            .onReceive(selection.$id.removeDuplicates()) { id in
-                guard let id else { return }
-                withAnimation(.easeOut(duration: 0.17)) { proxy.scrollTo(id) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, ShelfLayout.edgeInset)
+        .onDisappear { hideIndicatorTask?.cancel() }
+    }
+
+    private func scrollIndicator(viewportWidth: CGFloat) -> some View {
+        GeometryReader { track in
+            let overflow = scrollMetrics.contentWidth - viewportWidth
+            if overflow > 0.5 {
+                let proportionalWidth = track.size.width * viewportWidth / scrollMetrics.contentWidth
+                let thumbWidth = min(track.size.width, max(28, proportionalWidth))
+                let progress = min(max(scrollMetrics.offset / overflow, 0), 1)
+                Capsule()
+                    .fill(Color.secondary.opacity(0.45))
+                    .frame(width: thumbWidth, height: 4)
+                    .offset(x: (track.size.width - thumbWidth) * progress, y: 2)
             }
-            .onReceive(history.$entries) { entries in
-                if !entries.contains(where: { $0.id == selection.id }) {
-                    selection.id = entries.first?.id
-                }
-            }
+        }
+        .frame(height: 8)
+        .opacity(indicatorVisible ? 1 : 0)
+        .animation(.easeOut(duration: 0.15), value: indicatorVisible)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func updateScrollMetrics(_ metrics: CardScrollMetrics, viewportWidth: CGFloat) {
+        let previous = scrollMetrics
+        scrollMetrics = metrics
+        let overflow = metrics.contentWidth - viewportWidth
+        guard overflow > 0.5 else {
+            hideIndicatorTask?.cancel()
+            indicatorVisible = false
+            return
+        }
+        // Changes to the history's width alone do not count as scrolling.
+        guard abs(previous.contentWidth - metrics.contentWidth) < 0.5 else { return }
+        let oldOffset = min(max(previous.offset, 0), overflow)
+        let newOffset = min(max(metrics.offset, 0), overflow)
+        guard abs(oldOffset - newOffset) > 0.05 else { return }
+
+        indicatorVisible = true
+        hideIndicatorTask?.cancel()
+        hideIndicatorTask = Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+            indicatorVisible = false
         }
     }
 
@@ -278,7 +358,7 @@ private struct HistoryCard: View {
                 HStack {
                     Label(kind.name, systemImage: kind.symbol)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.teal : Color.primary)
+                        .foregroundStyle(isSelected ? Color("IconBlue") : Color.primary)
                     Spacer(minLength: 5)
                     Text(entry.copiedAt, style: .relative)
                         .font(.system(size: 11))
@@ -290,11 +370,11 @@ private struct HistoryCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .padding(13)
-            .frame(width: 248, height: 198)
+            .frame(width: 248, height: ShelfLayout.cardHeight)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isSelected ? Color.teal : Color.primary.opacity(0.11),
+                    .strokeBorder(isSelected ? Color("IconBlue") : Color.primary.opacity(0.11),
                                   lineWidth: isSelected ? 2 : 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 12))
