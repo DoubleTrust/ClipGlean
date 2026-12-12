@@ -6,7 +6,7 @@
 
 支持 macOS 13 及更新版本，包括 Apple 芯片和 Intel Mac。
 
-1. 下载最新的 `ClipGlean.dmg`。[下载 macOS 安装包](https://github.com/DoubleTrust/mac-clipboard-history/releases/latest/download/ClipGlean.dmg)
+1. 下载最新的 `ClipGlean.dmg`。[下载 macOS 安装包](https://github.com/DoubleTrust/ClipGlean/releases/latest/download/ClipGlean.dmg)
 2. 打开 DMG，把 `ClipGlean.app` 拖到窗口里的「应用程序」文件夹。升级时请先退出正在运行的旧版。
 3. 从「应用程序」打开「来贴」。
 
@@ -31,8 +31,8 @@
 建议使用 Xcode 26 或更新版本。首次编译前请打开 Xcode 完成初始设置。
 
 ```sh
-git clone https://github.com/DoubleTrust/mac-clipboard-history.git
-cd mac-clipboard-history
+git clone https://github.com/DoubleTrust/ClipGlean.git
+cd ClipGlean
 xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
   -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
 open build/Build/Products/Release
