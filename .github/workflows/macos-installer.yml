@@ -1,0 +1,88 @@
+name: macOS installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - '.github/workflows/macos-installer.yml'
+      - 'ClipboardHistory.xcodeproj/**'
+      - 'Resources/**'
+      - 'Sources/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Build the universal app
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
+            -configuration Release -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/clipglean-build" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
+
+      - name: Create and verify the disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/clipglean-build/Build/Products/Release/ClipGlean.app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME must match app version v$version."
+            exit 1
+          fi
+
+          architectures=$(/usr/bin/lipo -archs "$app/Contents/MacOS/ClipGlean")
+          if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+            echo "::error::Expected a universal executable; found $architectures."
+            exit 1
+          fi
+          /usr/bin/codesign --verify --strict "$app"
+
+          staging="$(mktemp -d "$RUNNER_TEMP/clipglean-dmg.XXXXXX")"
+          output="$RUNNER_TEMP/clipglean-release"
+          mkdir -p "$output"
+          /usr/bin/ditto "$app" "$staging/ClipGlean.app"
+          ln -s /Applications "$staging/Applications"
+          /usr/bin/hdiutil create -volname ClipGlean -fs 'HFS+' -format UDZO \
+            -srcfolder "$staging" "$output/ClipGlean.dmg"
+          /usr/bin/hdiutil verify "$output/ClipGlean.dmg"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ClipGlean-macos
+          path: ${{ runner.temp }}/clipglean-release/ClipGlean.dmg
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ClipGlean-macos
+          path: release
+
+      - name: Publish the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/ClipGlean.dmg \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ClipGlean ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes '打开 DMG 后，把 ClipGlean.app 拖到「应用程序」。支持 macOS 13 及更新版本，包括 Apple 芯片和 Intel Mac。安装包使用临时签名，macOS 首次打开时可能要求确认。'

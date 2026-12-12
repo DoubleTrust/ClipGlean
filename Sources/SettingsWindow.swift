@@ -108,7 +108,10 @@ private struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Divider()
-            Toggle(isOn: Binding(get: { login.isRequested }, set: login.setEnabled)) {
+            Toggle(isOn: Binding(
+                get: { login.isRequested },
+                set: { login.setEnabled($0) }
+            )) {
                 Label("登录时启动", systemImage: "power").font(.headline)
             }
             .toggleStyle(.switch)
@@ -126,7 +129,10 @@ private struct SettingsView: View {
             HStack {
                 Label("历史保留", systemImage: "calendar").font(.headline)
                 Spacer()
-                Picker("历史保留", selection: Binding(get: { history.retention }, set: history.setRetention)) {
+                Picker("历史保留", selection: Binding(
+                    get: { history.retention },
+                    set: { history.setRetention($0) }
+                )) {
                     ForEach(HistoryRetention.allCases, id: \.self) { value in
                         Text("\(value.rawValue) 天").tag(value)
                     }
