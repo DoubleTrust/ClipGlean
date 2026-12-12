@@ -43,7 +43,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
         super.init()
-        window.title = "剪贴板设置"
+        window.title = "\(ClipboardApplication.displayName) 设置"
         window.isReleasedWhenClosed = false
         window.delegate = self
         let view = SettingsView(shortcuts: shortcuts, login: login, history: history)
