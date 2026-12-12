@@ -47,7 +47,7 @@ struct AppRelease: Sendable {
     }
 
     static func latest(after installed: AppVersion) async throws -> AppRelease? {
-        let endpoint = URL(string: "https://api.github.com/repos/DoubleTrust/mac-clipboard-history/releases/latest")!
+        let endpoint = URL(string: "https://api.github.com/repos/DoubleTrust/ClipGlean/releases/latest")!
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("ClipGlean", forHTTPHeaderField: "User-Agent")
@@ -71,7 +71,7 @@ struct AppRelease: Sendable {
         }
         let digest = String(checksum.dropFirst(7))
         guard digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
-              let url = URL(string: "https://github.com/DoubleTrust/mac-clipboard-history/releases/download/\(release.tagName)/ClipGlean.dmg") else {
+              let url = URL(string: "https://github.com/DoubleTrust/ClipGlean/releases/download/\(release.tagName)/ClipGlean.dmg") else {
             throw AppUpdateError.releaseUnavailable
         }
         return AppRelease(version: version, downloadURL: url, size: asset.size, digest: digest)
