@@ -6,7 +6,7 @@
 
 支持 macOS 13 及更新版本，包括 Apple 芯片和 Intel Mac。
 
-1. 下载最新的 `ClipGlean.dmg`。[下载 macOS 安装包](https://github.com/DoubleTrust/mac-clipboard-history/releases/latest/download/ClipGlean.dmg)
+1. 下载最新的 `ClipGlean.dmg`。[下载 macOS 安装包](https://github.com/DoubleTrust/ClipGlean/releases/latest/download/ClipGlean.dmg)
 2. 打开 DMG，把 `ClipGlean.app` 拖到窗口里的「应用程序」文件夹。升级时请先退出正在运行的旧版。
 3. 从「应用程序」打开「来贴」。
 
@@ -15,8 +15,8 @@
 ## 使用
 
 1. 打开应用，在菜单栏找到剪贴板图标。macOS 询问粘贴板访问权限时，选择允许。
-2. 复制内容后，应用会在记录保存成功时播放一声轻柔的翻纸声。
-3. 按 `⌘⇧V` 打开屏幕底部的历史面板。用左右方向键浏览，按回车或点击卡片取回内容，再按 `⌘V` 粘贴。
+2. 复制内容后，应用会在记录保存成功时播放一声轻柔的单页翻书声。
+3. 按 `⌘⇧V` 打开屏幕底部的历史面板。用左右方向键或右下角的箭头浏览，按回车或点击卡片再次复制。卡片会短暂高亮并显示「已复制」，随后面板关闭。在原应用按 `⌘V` 即可粘贴。下次打开面板时，最新的副本会出现在最左侧，原记录仍保留。
 4. 在历史面板的搜索框输入文字、文件名或路径的任意片段，可用空格输入多个关键词，英文大小写均可。搜索时用上下方向键浏览结果，按回车取回选中的记录。
 5. 在菜单栏点击剪贴板图标，选「设置…」，可修改快捷键、开启登录时启动，以及选择保留 3 天、7 天或 14 天。默认保留 7 天。
 
@@ -31,8 +31,8 @@
 建议使用 Xcode 26 或更新版本。首次编译前请打开 Xcode 完成初始设置。
 
 ```sh
-git clone https://github.com/DoubleTrust/mac-clipboard-history.git
-cd mac-clipboard-history
+git clone https://github.com/DoubleTrust/ClipGlean.git
+cd ClipGlean
 xcodebuild -project ClipboardHistory.xcodeproj -scheme ClipboardHistory \
   -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
 open build/Build/Products/Release
@@ -42,6 +42,21 @@ open build/Build/Products/Release
 
 运行新版前请退出仍在运行的旧版，让新版注册全局快捷键。可以在「活动监视器」中找到旧版进程。
 
+## 测试复制历史
+
+在工程根目录运行以下命令。测试使用独立的粘贴板和临时目录，覆盖重复复制、文件与图片顺序、过期清理和存储失败。
+
+```sh
+mkdir -p build
+swiftc -swift-version 6 Sources/ClipboardData.swift Sources/HistoryController.swift \
+  Tests/HistoryControllerTests.swift -o build/history-tests
+build/history-tests
+```
+
 ## 发布新版
 
 更新 `Resources/Info.plist` 中的应用版本。版本变更合入 `main` 后，给对应提交推送与版本一致的标签，例如应用版本为 `1.2` 时推送 `v1.2`。GitHub Actions 会构建并把 `ClipGlean.dmg` 发布到 Releases。
+
+## 音效来源
+
+复制提示音 `Resources/Recorded.wav` 取自 [StarNinjas](https://opengameart.org/users/starninjas) 实录的 [10 Book Page Flips](https://opengameart.org/content/10-book-page-flips)（CC0）。截取 `book_flip.4.ogg` 的 0.116–0.396 秒，保留原始采样率和双声道，调整音量并在首尾做短淡入淡出，以 44.1 kHz、24 位 PCM WAV 保存。

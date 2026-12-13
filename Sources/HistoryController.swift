@@ -79,11 +79,7 @@ final class HistoryController: ObservableObject {
               pasteboard.changeCount == change else { return }
 
         do {
-            let entry = try store.insert(content, at: now)
-            let index = entries.firstIndex { $0.copiedAt <= now } ?? entries.endIndex
-            entries.insert(entry, at: index)
-            message = nil
-            onRecord()
+            try record(content, at: now)
         } catch {
             message = "这次复制未记录。请检查本机存储空间和目录权限。"
         }
@@ -95,8 +91,24 @@ final class HistoryController: ObservableObject {
             throw ClipboardError.unavailable
         }
         let content = try store.content(for: entry)
-        defer { observedChange = pasteboard.changeCount }
-        try ClipboardTransfer.write(content, to: pasteboard)
+        do {
+            // Acknowledge our own write before disk I/O so polling won't record it twice.
+            defer { observedChange = pasteboard.changeCount }
+            try ClipboardTransfer.write(content, to: pasteboard)
+        }
+        do {
+            try record(content, at: Date())
+        } catch {
+            throw ClipboardError.historyWriteFailed
+        }
+    }
+
+    private func record(_ content: ClipboardContent, at date: Date) throws {
+        let entry = try store.insert(content, at: date)
+        let index = entries.firstIndex { $0.copiedAt <= date } ?? entries.endIndex
+        entries.insert(entry, at: index)
+        message = nil
+        onRecord()
     }
 
     private func prune(now: Date) {
