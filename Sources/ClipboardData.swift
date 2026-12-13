@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct CapturedImage {
     let type: NSPasteboard.PasteboardType
     let data: Data
+    var storedURL: URL?
 }
 
 enum ClipboardContent {
@@ -92,11 +93,13 @@ enum ClipboardTransfer {
 enum ClipboardError: LocalizedError {
     case unavailable
     case writeFailed
+    case historyWriteFailed
 
     var errorDescription: String? {
         switch self {
         case .unavailable: return "这条记录已无法读取。"
         case .writeFailed: return "写入系统剪贴板失败，请重试。"
+        case .historyWriteFailed: return "已复制，但无法保存到历史记录。请检查本机存储空间和目录权限。"
         }
     }
 }
@@ -174,7 +177,11 @@ struct HistoryStore {
             stored = .files(urls)
         case .images(let images):
             for (index, image) in images.enumerated() {
-                try image.data.write(to: imageURL(in: staging, index: index))
+                let destination = imageURL(in: staging, index: index)
+                // Stored images are immutable. A hard link survives pruning either record.
+                if let source = image.storedURL,
+                   (try? files.linkItem(at: source, to: destination)) != nil { continue }
+                try image.data.write(to: destination)
             }
             stored = .images(images.map { $0.type.rawValue })
         }
@@ -191,7 +198,7 @@ struct HistoryStore {
         case .images(let types):
             return .images(try types.enumerated().map { index, type in
                 let url = imageURL(in: entryDirectory(entry.id), index: index)
-                return CapturedImage(type: .init(type), data: try Data(contentsOf: url))
+                return CapturedImage(type: .init(type), data: try Data(contentsOf: url), storedURL: url)
             })
         }
     }

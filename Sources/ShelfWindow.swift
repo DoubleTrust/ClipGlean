@@ -5,12 +5,17 @@ import ImageIO
 import SwiftUI
 
 private enum ShelfLayout {
-    static let panelHeight: CGFloat = 326
-    static let cardHeight: CGFloat = 198
-    static let cardVerticalInset: CGFloat = 3
-    static let cardHorizontalInset: CGFloat = 2
+    static let panelHeight: CGFloat = 320
+    static let cardHeight: CGFloat = 196
+    static let cardVerticalInset: CGFloat = 4
+    static let cardSpacing: CGFloat = 12
     static let edgeInset: CGFloat = 20
     static let scrollSpace = "shelf-cards"
+
+    static func cardWidth(in viewport: CGFloat) -> CGFloat {
+        let count = max(1, ((viewport + cardSpacing) / (250 + cardSpacing)).rounded())
+        return (viewport + cardSpacing) / count - cardSpacing
+    }
 }
 
 private struct CardScrollMetrics: Equatable, Sendable {
@@ -24,6 +29,9 @@ private final class ShelfSelection: ObservableObject {
     @Published private(set) var visibleEntries: [HistoryEntry] = []
     @Published var id: UUID?
     @Published var message: String?
+    @Published var isConfirming = false
+
+    var index: Int? { visibleEntries.firstIndex { $0.id == id } }
 
     func search(_ query: String, in entries: [HistoryEntry]) {
         self.query = query
@@ -32,16 +40,25 @@ private final class ShelfSelection: ObservableObject {
     }
 
     func updateEntries(_ entries: [HistoryEntry], selectFirst: Bool = false) {
+        // Keep the chosen card under the pointer while the new record is inserted at the front.
+        guard !isConfirming else { return }
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         visibleEntries = terms.isEmpty ? entries : entries.filter { $0.matches(searchTerms: terms) }
         if selectFirst || !visibleEntries.contains(where: { $0.id == id }) {
             id = visibleEntries.first?.id
         }
     }
+
+    func move(by step: Int) {
+        guard let index, visibleEntries.indices.contains(index + step) else { return }
+        id = visibleEntries[index + step].id
+        message = nil
+    }
 }
 
 private final class ShelfPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var acceptsFocus = true
+    override var canBecomeKey: Bool { acceptsFocus }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         frameRect
@@ -52,9 +69,10 @@ private final class ShelfPanel: NSPanel {
 final class ShelfWindow: NSObject, NSWindowDelegate {
     private let history: HistoryController
     private let selection = ShelfSelection()
-    private let panel: NSPanel
+    private let panel: ShelfPanel
     private var keyMonitor: Any?
     private var historyChanges: AnyCancellable?
+    private var dismissTask: Task<Void, Never>?
     private let showSettings: () -> Void
 
     init(history: HistoryController, showSettings: @escaping () -> Void) {
@@ -79,10 +97,11 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     }
 
     func toggle() {
-        if panel.isVisible { hide() } else { show() }
+        if panel.isVisible && !selection.isConfirming { hide() } else { show() }
     }
 
     func show() {
+        if selection.isConfirming { hide() }
         history.refresh()
         selection.search("", in: history.entries)
         let location = NSEvent.mouseLocation
@@ -132,24 +151,44 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        dismissTask?.cancel()
+        dismissTask = nil
         historyChanges = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         panel.orderOut(nil)
         panel.contentView = nil
+        panel.acceptsFocus = true
+        selection.isConfirming = false
         selection.search("", in: [])
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if panel.isVisible { hide() }
+        if panel.isVisible && !selection.isConfirming { hide() }
     }
 
     private func choose(_ id: UUID) {
+        guard !selection.isConfirming else { return }
+        selection.isConfirming = true
+        selection.id = id
+        selection.message = nil
         do {
             try history.restore(id)
-            hide()
         } catch {
+            selection.isConfirming = false
+            selection.updateEntries(history.entries)
             selection.message = error.localizedDescription
+            return
+        }
+
+        // Release keyboard focus immediately for ⌘V, retaining only a brief, non-key preview.
+        panel.acceptsFocus = false
+        panel.orderOut(nil)
+        panel.orderFront(nil)
+        dismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled else { return }
+            self?.hide()
         }
     }
 
@@ -167,11 +206,11 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
             hide()
         case kVK_LeftArrow, kVK_RightArrow:
             if editor?.isFieldEditor == true, !selection.query.isEmpty { return event }
-            move(by: key == kVK_LeftArrow ? -1 : 1)
+            selection.move(by: key == kVK_LeftArrow ? -1 : 1)
         case kVK_UpArrow:
-            move(by: -1)
+            selection.move(by: -1)
         case kVK_DownArrow:
-            move(by: 1)
+            selection.move(by: 1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if let id = selection.id, !event.isARepeat { choose(id) }
         default:
@@ -179,20 +218,12 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         }
         return nil
     }
-
-    private func move(by step: Int) {
-        let entries = selection.visibleEntries
-        guard !entries.isEmpty else { return }
-        let current = entries.firstIndex { $0.id == selection.id } ?? (step > 0 ? -1 : 0)
-        let index = min(max(current + step, 0), entries.count - 1)
-        selection.id = entries[index].id
-        selection.message = nil
-    }
 }
 
 private struct ShelfView: View {
     @ObservedObject var history: HistoryController
     @ObservedObject var selection: ShelfSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var searchFocused: Bool
     @State private var scrollMetrics = CardScrollMetrics()
     @State private var indicatorVisible = false
@@ -202,65 +233,109 @@ private struct ShelfView: View {
     let settings: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image("MenuBarIcon")
-                    .foregroundStyle(Color("IconBlue"))
-                    .accessibilityHidden(true)
-                Text(ClipboardApplication.displayName).font(.system(size: 18, weight: .semibold))
-                Text("最近 \(history.retention.rawValue) 天").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                searchField
-                toolbarButton("设置", icon: "gearshape", action: settings)
-                toolbarButton("关闭", icon: "xmark", action: close)
-            }
-            .padding(.horizontal, ShelfLayout.edgeInset)
-            .frame(height: 32)
-
+        VStack(spacing: 8) {
+            header
             if selection.visibleEntries.isEmpty {
-                VStack(spacing: 8) {
-                    if history.entries.isEmpty {
-                        Text("暂无复制记录").font(.headline)
-                        Text(history.message ?? "复制文字、图片或文件后，会在这里看到记录。")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("没有匹配的记录").font(.headline)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyState
             } else {
                 cardList
-                    .frame(maxHeight: .infinity)
             }
-
-            HStack(spacing: 14) {
-                if let message = selection.message ?? (history.entries.isEmpty ? nil : history.message) {
-                    Label(message, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
-                } else if !selection.visibleEntries.isEmpty {
-                    shortcutHint(searchFocused && !selection.query.isEmpty ? "↑ ↓" : "← →", "浏览")
-                    shortcutHint("↩", "选用")
-                    shortcutHint("⌘V", "在原应用粘贴")
-                }
-                Spacer()
-                shortcutHint("Esc", "关闭")
-            }
-            .font(.caption)
-            .padding(.horizontal, ShelfLayout.edgeInset)
-            .frame(height: 24)
+            footer
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 21))
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay {
-            RoundedRectangle(cornerRadius: 21)
+            RoundedRectangle(cornerRadius: 22)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 21))
+        .allowsHitTesting(!selection.isConfirming)
         .task { searchFocused = true }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image("MenuBarIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .foregroundStyle(Color("IconBlue"))
+                .accessibilityHidden(true)
+            Text(ClipboardApplication.displayName)
+                .font(.system(size: 18, weight: .semibold))
+                .fixedSize()
+            ViewThatFits(in: .horizontal) {
+                Text(selection.query.isEmpty
+                     ? "最近 \(history.retention.rawValue) 天"
+                     : "\(selection.visibleEntries.count) 条匹配记录")
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                Color.clear.frame(width: 0)
+            }
+            Spacer(minLength: 0)
+            searchField
+            toolbarButton("设置", icon: "gearshape", action: settings)
+            toolbarButton("关闭", icon: "xmark", action: close)
+        }
+        .padding(.horizontal, ShelfLayout.edgeInset)
+        .frame(height: 32)
+    }
+
+    private var emptyState: some View {
+        let empty = history.entries.isEmpty
+        return VStack(spacing: 8) {
+            Image(systemName: empty ? "doc.on.clipboard" : "magnifyingglass")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 4)
+                .accessibilityHidden(true)
+            Text(empty ? "暂无复制记录" : "没有匹配的记录").font(.headline)
+            Text(empty ? (history.message ?? "复制文字、图片或文件后，会在这里看到记录。") : "试试其他关键词，或清除搜索查看全部记录。")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, ShelfLayout.edgeInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 16) {
+            if let message = selection.message ?? (history.entries.isEmpty ? nil : history.message) {
+                Label(message, systemImage: "exclamationmark.circle.fill")
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(message)
+            } else if !selection.visibleEntries.isEmpty {
+                let arrows = searchFocused && !selection.query.isEmpty ? "↑ ↓" : "← →"
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        shortcutHint(arrows, "浏览")
+                        shortcutHint("↩", "复制")
+                        shortcutHint("⌘V", "在原应用粘贴")
+                        shortcutHint("Esc", "关闭")
+                    }
+                    shortcutHint("↩", "复制")
+                }
+            }
+            Spacer(minLength: 0)
+            if let index = selection.index {
+                HStack(spacing: 6) {
+                    toolbarButton("上一条", icon: "chevron.left") { selection.move(by: -1) }
+                        .disabled(index == 0)
+                    Text("\(index + 1) / \(selection.visibleEntries.count)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                    toolbarButton("下一条", icon: "chevron.right") { selection.move(by: 1) }
+                        .disabled(index == selection.visibleEntries.count - 1)
+                }
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, ShelfLayout.edgeInset)
+        .frame(height: 26)
     }
 
     private var searchField: some View {
@@ -268,7 +343,7 @@ private struct ShelfView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("搜索复制历史", text: Binding(
+            TextField("搜索文字、文件名或路径", text: Binding(
                 get: { selection.query },
                 set: { selection.search($0, in: history.entries) }
             ))
@@ -289,14 +364,14 @@ private struct ShelfView: View {
                 .help("清除搜索")
             }
         }
-        .padding(.horizontal, 9)
-        .frame(minWidth: 114, maxWidth: 330)
-        .frame(height: 28)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, 11)
+        .frame(minWidth: 80, maxWidth: 340)
+        .frame(height: 32)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
-            RoundedRectangle(cornerRadius: 7)
+            RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(
-                    searchFocused ? Color("IconBlue") : Color.primary.opacity(0.12),
+                    searchFocused && !selection.isConfirming ? Color("IconBlue").opacity(0.75) : Color.primary.opacity(0.12),
                     lineWidth: 1
                 )
                 .allowsHitTesting(false)
@@ -308,15 +383,16 @@ private struct ShelfView: View {
             VStack(spacing: 4) {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 8) {
+                        LazyHStack(spacing: ShelfLayout.cardSpacing) {
                             ForEach(selection.visibleEntries) { entry in
                                 HistoryCard(
                                     entry: entry,
                                     imageURL: history.store.previewURL(for: entry),
                                     isSelected: selection.id == entry.id,
+                                    isConfirmed: selection.isConfirming && selection.id == entry.id,
                                     action: { choose(entry.id) }
                                 )
-                                .padding(.horizontal, ShelfLayout.cardHorizontalInset)
+                                .frame(width: ShelfLayout.cardWidth(in: viewport.size.width))
                                 .id(entry.id)
                             }
                         }
@@ -333,8 +409,8 @@ private struct ShelfView: View {
                     .coordinateSpace(name: ShelfLayout.scrollSpace)
                     .scrollIndicators(.never, axes: .horizontal)
                     .onReceive(selection.$id.removeDuplicates().dropFirst()) { id in
-                        guard let id else { return }
-                        withAnimation(.easeOut(duration: 0.17)) { proxy.scrollTo(id) }
+                        guard let id, !selection.isConfirming else { return }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.17)) { proxy.scrollTo(id) }
                     }
                     .id(selection.query)
                 }
@@ -363,7 +439,7 @@ private struct ShelfView: View {
         }
         .frame(height: 8)
         .opacity(indicatorVisible ? 1 : 0)
-        .animation(.easeOut(duration: 0.15), value: indicatorVisible)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: indicatorVisible)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -395,10 +471,10 @@ private struct ShelfView: View {
     private func toolbarButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 13, weight: .medium))
-                .frame(width: 29, height: 28)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                .frame(width: 28, height: 26)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .accessibilityLabel(label)
         .help(label)
     }
@@ -406,9 +482,9 @@ private struct ShelfView: View {
     private func shortcutHint(_ key: String, _ label: String) -> some View {
         HStack(spacing: 5) {
             Text(key).font(.system(.caption, design: .monospaced).weight(.medium))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 4))
+                .padding(.horizontal, 6)
+                .frame(minWidth: 23, minHeight: 19)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
             Text(label).foregroundStyle(.secondary)
         }
     }
@@ -416,52 +492,88 @@ private struct ShelfView: View {
 
 private struct HistoryCard: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var hovering = false
 
     let entry: HistoryEntry
     let imageURL: URL
     let isSelected: Bool
+    let isConfirmed: Bool
     let action: () -> Void
 
-    private var kind: (name: String, symbol: String) {
+    private var kind: (name: String, symbol: String, color: Color) {
         switch entry.content {
-        case .text: return ("文字", "text.alignleft")
-        case .images(let types): return (types.count == 1 ? "图片" : "\(types.count) 张图片", "photo")
-        case .files(let urls): return (urls.count == 1 ? "文件" : "\(urls.count) 个文件", "doc")
+        case .text:
+            return ("文字", "text.alignleft", Color("IconBlue"))
+        case .images(let types):
+            return (types.count == 1 ? "图片" : "\(types.count) 张图片", "photo", .teal)
+        case .files(let urls):
+            return (urls.count == 1 ? "文件" : "\(urls.count) 个文件", "folder.fill", .orange)
         }
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14)
+        let accent = Color("IconBlue")
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(kind.name, systemImage: kind.symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color("IconBlue") : Color.primary)
-                    Spacer(minLength: 5)
-                    Text(entry.copiedAt, style: .relative)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(kind.color)
+                        .frame(width: 26, height: 26)
+                        .background(kind.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                        .accessibilityHidden(true)
+                    Text(kind.name)
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 4)
+                    if isConfirmed {
+                        Label("已复制", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(accent)
+                    } else if hovering {
+                        Label("复制", systemImage: "doc.on.doc")
+                            .font(.callout)
+                            .foregroundStyle(accent)
+                    } else {
+                        timestamp
+                    }
                 }
-                Divider()
+                .lineLimit(1)
+                .help(entry.copiedAt.formatted(date: .abbreviated, time: .standard))
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .padding(13)
-            .frame(width: 248, height: ShelfLayout.cardHeight)
-            .background(
-                Color(nsColor: .controlBackgroundColor).opacity(reduceTransparency ? 1 : 0.55),
-                in: RoundedRectangle(cornerRadius: 12)
-            )
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .frame(height: ShelfLayout.cardHeight)
+            .background(accent.opacity(isConfirmed ? 0.16 : isSelected ? 0.06 : 0))
+            .background(Color(nsColor: .controlBackgroundColor).opacity(reduceTransparency ? 1 : 0.64))
+            .clipShape(shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isSelected ? Color("IconBlue") : Color.primary.opacity(0.11),
-                                  lineWidth: isSelected ? 2 : 1)
+                shape.strokeBorder(
+                    isSelected ? accent : Color.primary.opacity(hovering ? 0.26 : 0.10),
+                    lineWidth: isSelected ? 2 : 1
+                )
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint("复制到剪贴板")
+    }
+
+    private var timestamp: some View {
+        TimelineView(.everyMinute) { context in
+            if context.date.timeIntervalSince(entry.copiedAt) < 60 {
+                Text("刚刚")
+            } else {
+                Text(entry.copiedAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)
+                    .locale(Locale(identifier: "zh-Hans"))))
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -477,17 +589,17 @@ private struct HistoryCard: View {
         case .files(let urls):
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 9) {
-                    if let only = urls.first, urls.count == 1 {
-                        Text(verbatim: only.lastPathComponent.isEmpty ? only.path : only.lastPathComponent)
-                            .font(.system(size: 13, weight: .semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     ForEach(urls.indices, id: \.self) { index in
-                        Text(verbatim: urls[index].path)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .help(urls[index].path)
+                        let url = urls[index]
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent)
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(verbatim: url.deletingLastPathComponent().path)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(url.path)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
