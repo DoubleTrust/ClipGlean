@@ -181,10 +181,9 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
             return
         }
 
-        // Release keyboard focus immediately for ⌘V, retaining only a brief, non-key preview.
+        // Return ⌘V to the previous app without hiding and re-showing the confirmation.
         panel.acceptsFocus = false
-        panel.orderOut(nil)
-        panel.orderFront(nil)
+        NSApp.deactivate()
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(260))
             guard !Task.isCancelled else { return }
