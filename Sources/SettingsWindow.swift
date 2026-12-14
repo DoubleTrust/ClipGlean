@@ -33,18 +33,21 @@ final class LoginPreference: ObservableObject {
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private let shortcuts: ShortcutPreferences
     private let login = LoginPreference()
-    private let window: NSWindow
+    private let window: NSPanel
     private var keyMonitor: Any?
 
     init(shortcuts: ShortcutPreferences, history: HistoryController, updates: AppUpdates) {
         self.shortcuts = shortcuts
-        window = NSWindow(
+        window = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 490, height: 480),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false
+            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false
         )
         super.init()
         window.title = "\(ClipboardApplication.displayName) 设置"
         window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.becomesKeyOnlyIfNeeded = false
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
         let view = SettingsView(shortcuts: shortcuts, login: login, history: history, updates: updates)
         window.contentView = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "zh-Hans")))
@@ -60,11 +63,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 return nil
             }
         }
-        if #available(macOS 14, *) {
-            NSApp.activate()
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        // Raise settings over existing panels only until the user moves focus elsewhere.
+        window.level = .modalPanel
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -73,6 +73,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        window.level = .normal
         shortcuts.isRecording = false
     }
 
