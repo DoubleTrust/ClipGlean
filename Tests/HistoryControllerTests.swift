@@ -34,9 +34,10 @@ struct HistoryControllerTests {
         func recopy(_ entry: HistoryEntry) throws -> HistoryEntry {
             let previous = history.entries.map(\.id)
             let count = confirmations
-            try history.restore(entry.id)
+            let restoredChange = try history.restore(entry.id)
             history.refresh()
             history.refresh()
+            precondition(history.pasteboardChangeCount == restoredChange, "Restored clipboard changed during refresh")
             let updated = history.entries.map(\.id)
             precondition(updated.count == previous.count + 1, "Expected exactly one new card")
             precondition(Array(updated.dropFirst()) == previous && !previous.contains(updated[0]))
@@ -73,7 +74,9 @@ struct HistoryControllerTests {
         }
 
         // A pending external copy must be captured before the restore replaces it.
+        let beforeExternalCopy = history.pasteboardChangeCount
         try ClipboardTransfer.write(.text("外部复制"), to: board)
+        precondition(history.pasteboardChangeCount != beforeExternalCopy, "A newer copy must cancel pending paste before polling")
         try history.restore(original.id)
         history.refresh()
         guard case .text(text) = history.entries[0].content,

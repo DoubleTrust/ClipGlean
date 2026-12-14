@@ -85,7 +85,10 @@ final class HistoryController: ObservableObject {
         }
     }
 
-    func restore(_ id: UUID) throws {
+    var pasteboardChangeCount: Int { pasteboard.changeCount }
+
+    @discardableResult
+    func restore(_ id: UUID) throws -> Int {
         refresh()
         guard let entry = entries.first(where: { $0.id == id }) else {
             throw ClipboardError.unavailable
@@ -96,11 +99,13 @@ final class HistoryController: ObservableObject {
             defer { observedChange = pasteboard.changeCount }
             try ClipboardTransfer.write(content, to: pasteboard)
         }
+        let restoredChange = observedChange
         do {
             try record(content, at: Date())
         } catch {
             throw ClipboardError.historyWriteFailed
         }
+        return restoredChange
     }
 
     private func record(_ content: ClipboardContent, at date: Date) throws {
