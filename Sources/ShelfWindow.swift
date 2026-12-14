@@ -73,6 +73,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private var historyChanges: AnyCancellable?
     private var dismissTask: Task<Void, Never>?
+    private var pasteDestination: PasteDestination = .copyOnly
     private let showSettings: () -> Void
 
     init(history: HistoryController, showSettings: @escaping () -> Void) {
@@ -102,6 +103,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 
     func show() {
         if selection.isConfirming { hide() }
+        pasteDestination = .capture()
         history.refresh()
         selection.search("", in: history.entries)
         let location = NSEvent.mouseLocation
@@ -116,7 +118,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         )
 
         let view = ShelfView(
-            history: history, selection: selection,
+            history: history, selection: selection, destination: pasteDestination,
             choose: { [weak self] id in self?.choose(id) },
             close: { [weak self] in self?.hide() },
             settings: { [weak self] in
@@ -153,6 +155,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
     func hide() {
         dismissTask?.cancel()
         dismissTask = nil
+        pasteDestination = .copyOnly
         historyChanges = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -172,8 +175,9 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
         selection.isConfirming = true
         selection.id = id
         selection.message = nil
+        let change: Int
         do {
-            try history.restore(id)
+            change = try history.restore(id)
         } catch {
             selection.isConfirming = false
             selection.updateEntries(history.entries)
@@ -181,13 +185,15 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
             return
         }
 
-        // Return ⌘V to the previous app without hiding and re-showing the confirmation.
+        // Give keyboard focus back while the selection feedback is visible.
         panel.acceptsFocus = false
         NSApp.deactivate()
-        dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(260))
-            guard !Task.isCancelled else { return }
-            self?.hide()
+        dismissTask = Task { [weak self, pasteDestination] in
+            try? await Task.sleep(for: .milliseconds(pasteDestination.canPaste ? 120 : 260))
+            guard !Task.isCancelled, let self else { return }
+            self.hide()
+            guard self.history.pasteboardChangeCount == change else { return }
+            pasteDestination.pasteIfStillActive()
         }
     }
 
@@ -222,6 +228,7 @@ final class ShelfWindow: NSObject, NSWindowDelegate {
 private struct ShelfView: View {
     @ObservedObject var history: HistoryController
     @ObservedObject var selection: ShelfSelection
+    let destination: PasteDestination
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var searchFocused: Bool
     @State private var scrollMetrics = CardScrollMetrics()
@@ -308,15 +315,23 @@ private struct ShelfView: View {
                     .help(message)
             } else if !selection.visibleEntries.isEmpty {
                 let arrows = searchFocused && !selection.query.isEmpty ? "↑ ↓" : "← →"
+                let action = destination.canPaste ? "粘贴到原应用" : "复制"
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
                         shortcutHint(arrows, "浏览")
-                        shortcutHint("↩", "复制")
-                        shortcutHint("⌘V", "在原应用粘贴")
+                        shortcutHint("↩", action)
                         shortcutHint("Esc", "关闭")
                     }
-                    shortcutHint("↩", "复制")
+                    shortcutHint("↩", action)
                 }
+            }
+            if case .needsPermission = destination {
+                Button("开启自动粘贴…") {
+                    close()
+                    PasteDestination.requestPermission()
+                }
+                .buttonStyle(.link)
+                .help("在系统设置的「辅助功能」中允许来贴发送粘贴快捷键")
             }
             Spacer(minLength: 0)
             if let index = selection.index {
@@ -389,6 +404,7 @@ private struct ShelfView: View {
                                     imageURL: history.store.previewURL(for: entry),
                                     isSelected: selection.id == entry.id,
                                     isConfirmed: selection.isConfirming && selection.id == entry.id,
+                                    canPaste: destination.canPaste,
                                     action: { choose(entry.id) }
                                 )
                                 .frame(width: ShelfLayout.cardWidth(in: viewport.size.width))
@@ -497,6 +513,7 @@ private struct HistoryCard: View {
     let imageURL: URL
     let isSelected: Bool
     let isConfirmed: Bool
+    let canPaste: Bool
     let action: () -> Void
 
     private var kind: (name: String, symbol: String, color: Color) {
@@ -526,11 +543,11 @@ private struct HistoryCard: View {
                         .font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 4)
                     if isConfirmed {
-                        Label("已复制", systemImage: "checkmark.circle.fill")
+                        Label(canPaste ? "正在粘贴" : "已复制", systemImage: "checkmark.circle.fill")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(accent)
                     } else if hovering {
-                        Label("复制", systemImage: "doc.on.doc")
+                        Label(canPaste ? "粘贴" : "复制", systemImage: canPaste ? "doc.on.clipboard" : "doc.on.doc")
                             .font(.callout)
                             .foregroundStyle(accent)
                     } else {
@@ -559,7 +576,7 @@ private struct HistoryCard: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint("复制到剪贴板")
+        .accessibilityHint(canPaste ? "粘贴到原应用" : "复制到剪贴板")
     }
 
     private var timestamp: some View {
